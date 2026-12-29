@@ -165,6 +165,7 @@ footer{color:var(--ink3);font-size:12px;margin-top:8px;line-height:1.7}
   .fl select,.fl input[type=search]{min-width:0}
 }
 @media print{.bar,.topctl{display:none}.card,.kpi{box-shadow:none;break-inside:avoid}}
+.epn{border:1px solid var(--risk);border-left:5px solid var(--risk);background:var(--surface);border-radius:10px;padding:10px 14px;margin-bottom:14px}
 </style>
 </head>
 <body>
@@ -443,7 +444,7 @@ function render(){
     document.getElementById('tcnt').textContent=r.c.short+r.c.crit||''}
   if(S.tab==='ov')renderOv();else if(S.tab==='mon')renderMon();else if(S.tab==='grp')renderGrp();else renderWh();
   const notes=(m.notes||[]);
-  document.getElementById('foot').innerHTML='ที่มา: '+esc(m.file)+' (ชีต Stock FG, Summary, Monitor SKU shotage, Results) • สร้างหน้านี้ '+dtTH(D.built_at)+
+  document.getElementById('foot').innerHTML='ที่มา: '+esc(m.file)+' (ชีต Stock FG, Summary, Monitor SKU shotage, '+esc((m.results||{}).sheet||'Results')+') • สร้างหน้านี้ '+dtTH(D.built_at)+
     (notes.length?'<details style="margin-top:6px"><summary>หมายเหตุข้อมูล ('+notes.length+')</summary>'+notes.map(n=>'<div class="note">⚠ '+esc(n)+'</div>').join('')+'</details>':'');
   writeHash();
 }
@@ -465,7 +466,7 @@ function renderOv(){
   const net=A.cumProd[di]-A.cumSales[di];
   const vsP=(cur,arr)=>P?'<span style="color:var(--ink3)">vs '+cache[pk].label+' วันที่ '+(pDi+1)+': </span>'+dl(cur-arr[pDi],0,' ตัน',true):'';
   h+='<div class="kpis">'+
-    kpi('สต็อกคงเหลือ',fmt(stk),'ตัน',dl(stk-prevStk,1,' ตัน vs วันก่อน',true)+'<br>'+fmt(A.pcs[di])+' เส้น','',cssv('--s-stock'))+
+    kpi('สต็อกคงเหลือ',fmt(stk),'ตัน',dl(stk-prevStk,1,' ตัน vs วันก่อน',true)+'<br>'+fmt(A.pcs[di])+' เส้น • ที่มา Stock FG','',cssv('--s-stock'))+
     kpi('เบิกขายวันนี้',fmt(A.sales[di],1),'ตัน',(A.sales[di]>0?dl(A.sales[di]-avg,1,' ตัน vs เฉลี่ย',true):'ไม่มียอดเบิกขาย')+'<br>'+fmt(A.salesPcs[di])+' เส้น','',cssv('--s-sales'))+
     kpi('ขายสะสม (MTD)',fmt(A.cumSales[di]),'ตัน','เฉลี่ย '+fmt(avg,1)+' ตัน/วัน<br>'+vsP(A.cumSales[di],P?P.cumSales:null),'',cssv('--s-sales'))+
     kpi('รับจากการผลิต (MTD)',fmt(A.cumProd[di]),'ตัน','เฉลี่ย '+fmt(A.cumProd[di]/Dn,1)+' ตัน/วัน<br>'+vsP(A.cumProd[di],P?P.cumProd:null),'',cssv('--s-prod'))+
@@ -518,11 +519,13 @@ const MCOLS=[
   ['stk','Stock (ตัน)'],['sale','ขายสะสม (ตัน)'],['avg','เฉลี่ย/วัน'],['cover','Days Cover'],['st','สถานะ','t'],['short','ขาดเทียบเป้า (ตัน)'],['act','Action','t'],['lr','รับเข้าล่าสุด']];
 function sortVal(x,k){switch(k){case 'n':return x.r.n;case 'ty':return x.r.ty;case 'tc':return x.r.tc;case 'ln':return x.r.ln;case 'sz':return x.r.sz;case 'th':return x.r.th;case 'sd':return x.r.sd;
   case 'stk':return x.stk==null?-1e12:x.stk;case 'sale':return x.sale;case 'avg':return x.avg;case 'cover':return x.key;case 'st':return SORDER.indexOf(x.st)*1e7+x.key;case 'short':return x.short;case 'act':return x.act;case 'lr':return x.lr?x.lr[0]:-1}}
+const isEp=m=>/epicor/i.test((m.results||{}).sheet||'');
+const epNote=m=>'<div class="epn"><b>ข้อมูล Epicor อยู่ระหว่างตรวจสอบความถูกต้อง</b><br>ตัวเลขหน้านี้มาจาก Epicor จึงไม่เท่ากับสต็อกในหน้าภาพรวม ซึ่งมาจาก Stock FG โปรดตรวจสอบก่อนใช้ตัดสินใจ</div>';
 function renderMon(){
   const m=M,mo=m.monitor,di=S.day,Dn=di+1;
   if(!mo){app.innerHTML='<div class="card empty">เดือนนี้ไม่มีชีต Monitor SKU</div>';return}
   const o=S.mon;if(!o.g)o.g=mo.groups[0][0];
-  if(o.basis!=='fg'&&!mo.has_results)o.basis='fg';
+  
   const all=monCalc(m,di,o);
   const types=[...new Set(all.map(x=>x.r.ty))].sort();
   const q=o.q.trim().toLowerCase();
@@ -540,7 +543,7 @@ function renderMon(){
     '<div class="fl"><span>เป้าสต็อก (วัน)</span><div style="display:flex;gap:4px;align-items:center"><button class="step" id="tm">−</button><input type="number" id="mT" min="1" max="120" value="'+o.T+'"><button class="step" id="tp">+</button></div></div>'+
     '<label class="fl" style="flex:1;min-width:180px"><span>ค้นหา (ชื่อ / Size / ความหนา / Line)</span><input type="search" id="mq" placeholder="เช่น 50X25 หรือ 1.20" value="'+esc(o.q)+'"></label>'+
     '</div><div class="cap" style="margin:0 0 8px">เกณฑ์เหมือนชีต Monitor: ขาด = สต็อก ≤ 0 • วิกฤต = Days Cover < 50% ของเป้า ('+fmt(o.T*0.5,1)+' วัน) • เสี่ยง = < เป้า ('+fmt(o.T)+' วัน) • พอ ≥ เป้า • Days Cover = สต็อก ÷ (ขายสะสม ÷ '+Dn+' วัน)'+
-    (nonLatest?' • <b>ฐาน '+(o.basis==='av'?'Available':'On Hand')+' ใช้ snapshot จากชีต Results (ไม่ย้อนตามวันที่)</b>':'')+'</div></div>';
+    (nonLatest?' • <b>ฐาน '+(o.basis==='av'?'Available':'On Hand')+' ใช้ข้อมูล ณ ปัจจุบันจากชีต '+esc((m.results||{}).sheet||'Results')+' (ไม่ย้อนตามวันที่)</b>':'')+'</div></div>';
   const cv=sm.cover;const cst=cv==null?null:(cv<o.T*0.5?'crit':cv<o.T?'risk':'ok');
   h+='<div class="kpis">'+
     kpi('Stock '+esc(gname),fmt(sm.stk),'ตัน',fmt(sm.n)+' SKU • ฐาน '+(o.basis==='fg'?'Stock FG':o.basis==='av'?'Available':'On Hand'),'',cssv('--s-stock'))+
@@ -569,14 +572,14 @@ function renderMon(){
   if(!vis.length)h+='<tr><td colspan="'+(MCOLS.length+1)+'" class="empty">ไม่พบรายการตามตัวกรอง</td></tr>';
   h+='</tbody>'+(vis.length?'<tfoot><tr class="tot"><td></td><td class="t" colspan="7">รวมที่แสดงตามตัวกรอง</td><td>'+fmt(sum(vis.map(x=>x.stk||0)),2)+'</td><td>'+fmt(sum(vis.map(x=>x.sale)),2)+'</td><td>'+fmt(sum(vis.map(x=>x.avg)),2)+'</td><td></td><td></td><td>'+fmt(sum(vis.map(x=>x.short)),2)+'</td><td></td><td></td></tr></tfoot>':'')+'</table></div>'+
     (vis.length>o.show?'<button class="more" id="mmore">แสดงเพิ่มอีก '+fmt(Math.min(200,vis.length-o.show))+' แถว (ทั้งหมด '+fmt(vis.length)+')</button>':'')+'</div>';
-  app.innerHTML=h;
+  app.innerHTML=(nonLatest&&isEp(m)?epNote(m):'')+h;
   // trend (Stock FG basis)
   const ser={crit:new Array(m.nd).fill(0),risk:new Array(m.nd).fill(0)};
   const tb=Object.assign({},o,{basis:'fg'});
   for(let d=0;d<m.nd;d++){for(const x of monCalc(m,d,tb)){if(o.ty&&x.r.ty!==o.ty)continue;if(x.st==='short'||x.st==='crit')ser.crit[d]++;else if(x.st==='risk')ser.risk[d]++}}
   trendChart(document.getElementById('ctr'),m,[{n:'ขาด+วิกฤต',v:ser.crit,c:cssv('--short')},{n:'เสี่ยง',v:ser.risk,c:cssv('--risk')}],di);
   // bind
-  bindSel('mg',v=>{o.g=v;o.open=null;o.show=120;render()});bindSeg('mstd',v=>{o.std=v;render()});bindSeg('mbasis',v=>{o.basis=v;render()});
+  bindSel('mg',v=>{o.g=v;o.open=null;o.show=120;render()});bindSeg('mstd',v=>{o.std=v;render()});bindSeg('mbasis',v=>{o.basis=o._b=v;render()});
   bindSel('mty',v=>{o.ty=v;render()});
   const tIn=document.getElementById('mT');const setT=v=>{v=Math.max(1,Math.min(120,Math.round(+v||15)));o.T=v;o._T=1;render()};
   tIn.onchange=()=>setT(tIn.value);document.getElementById('tm').onclick=()=>setT(o.T-1);document.getElementById('tp').onclick=()=>setT(o.T+1);
@@ -591,7 +594,7 @@ function detail(m,x,o){
   const r=x.r;let h='<div class="det-grid">';
   const it=(l,v)=>'<div><div class="l">'+l+'</div><div class="v num">'+v+'</div></div>';
   h+=it('Stock FG ณ '+dTH(m.days[S.day],false),fmt(r.S[S.day],2)+' ตัน');
-  if(r.res){h+=it('On Hand (Results)',fmt(r.res.oh,2)+' ตัน')+it('จอง',fmt(r.res.rs,2)+' ตัน')+it('จัดสรร',fmt(r.res.al,2)+' ตัน')+it('Available',fmt(r.res.av,2)+' ตัน')+(r.res.msg?it('ผลตรวจรหัส',esc(r.res.msg)):'')}
+  if(r.res){h+=it('On Hand (Epicor)',fmt(r.res.oh,2)+' ตัน')+it('จอง',fmt(r.res.rs,2)+' ตัน')+it('จัดสรร',fmt(r.res.al,2)+' ตัน')+it('Available',fmt(r.res.av,2)+' ตัน')+(r.res.msg?it('ผลตรวจรหัส',esc(r.res.msg)):'')}
   h+=it('ต้องมีตามเป้า '+o.T+' วัน',fmt(o.T*x.avg,2)+' ตัน');
   h+=it('รับเข้าในเดือน',r.rc.length?r.rc.map(e=>dTH(m.days[e[0]],false)+' '+fmt(e[1],2)).join(' • '):'ไม่มี');
   if(r.k)h+=it('รหัส SKU',esc(r.k.join(', ')));
@@ -647,15 +650,15 @@ function renderGrp(){
 /* ================= tab: warehouses ================= */
 function renderWh(){
   const m=M,r=m.results;
-  if(!r||!r.warehouses||!r.warehouses.length){app.innerHTML='<div class="card empty">เดือนนี้ไม่มีชีต Results (สต็อกระบบตามคลัง)</div>';return}
+  if(!r||!r.warehouses||!r.warehouses.length){app.innerHTML='<div class="card empty">เดือนนี้ไม่มีชีต stock onhand Epicor (สต็อกระบบตามคลัง)</div>';return}
   const u=S.wh.u,k=u==='t'?'t':'p',d=u==='t'?1:0,un=u==='t'?'ตัน':'เส้น';
   const W=r.warehouses,tot=[0,1,2,3].map(i=>sum(W.map(w=>w[k][i]))),neg=sum(W.map(w=>w.neg));
   const mx=Math.max(...W.map(w=>w[k][0]),1);
   let h='<div class="filters">'+seg('whu',[['t','ตัน'],['p','เส้น']],u,'หน่วย')+'</div>';
   h+='<div class="kpis">'+kpi('On Hand',fmt(tot[0],d),un,'คงเหลือในระบบ ทุกคลัง','',cssv('--s-stock'))+kpi('จอง (Reserved)',fmt(tot[1],d),un,fmt(tot[0]?tot[1]/tot[0]*100:0,1)+'% ของ On Hand','',cssv('--s-other'))+
-    kpi('จัดสรร (Allocated)',fmt(tot[2],d),un,fmt(tot[0]?tot[2]/tot[0]*100:0,1)+'% ของ On Hand','',cssv('--s-other'))+kpi('พร้อมขาย (Available)',fmt(tot[3],d),un,'= On Hand − จอง − จัดสรร','',cssv('--s-sales'))+
+    kpi('จัดสรร (Allocated)',fmt(tot[2],d),un,fmt(tot[0]?tot[2]/tot[0]*100:0,1)+'% ของ On Hand','',cssv('--s-other'))+kpi('พร้อมขาย (Available)',fmt(tot[3],d),un,'หลังหักจอง จัดสรร และกำลังเบิก','',cssv('--s-sales'))+
     kpi('SKU×คลัง ติดลบ',fmt(neg),'รายการ',neg?'Available < 0 ต้องตรวจ':'ไม่มีรายการติดลบ','',neg?cssv('--short'):cssv('--ok'))+'</div>';
-  h+='<div class="card"><h2>สต็อกในระบบตามคลัง</h2><p class="cap">จากชีต Results (snapshot ไม่ย้อนตามวันที่) • ไฟล์ไม่ระบุเวลา snapshot จึงอ้างอิงเวลาบันทึกไฟล์ '+dtTH(m.file_updated)+(u==='t'?' • ตัน = จำนวน × Unit Net Weight':'')+'</p>'+
+  h+='<div class="card"><h2>สต็อกในระบบตามคลัง</h2><p class="cap">จากชีต '+esc(r.sheet||'Results')+' (snapshot ไม่ย้อนตามวันที่) • ไฟล์ไม่ระบุเวลา snapshot จึงอ้างอิงเวลาบันทึกไฟล์ '+dtTH(m.file_updated)+(u==='t'?' • ตัน = จำนวน × Unit Net Weight':'')+'</p>'+
     '<div class="legend" style="margin-bottom:8px"><span><i style="background:var(--s-sales)"></i>พร้อมขาย</span><span><i style="background:var(--s-other)"></i>จอง + จัดสรร</span></div>'+
     '<div class="tw"><table><thead><tr><th class="t">คลัง</th><th>On Hand</th><th>จอง</th><th>จัดสรร</th><th>Available</th><th class="t" style="min-width:180px">พร้อมขาย / ผูกพัน</th><th>ผูกพัน %</th><th>ติดลบ</th></tr></thead><tbody>'+
     W.map(w=>{const v=w[k],com=Math.max(0,v[1]+v[2]),av=Math.max(0,v[0]-com),sc=Math.max(2,v[0]/mx*100);
@@ -663,7 +666,7 @@ function renderWh(){
       '<td class="t"><div class="stack" style="height:10px;width:'+sc.toFixed(1)+'%"><div style="flex:'+av+' 1 0;background:var(--s-sales)"></div>'+(com>0?'<div style="flex:'+com+' 1 0;background:var(--s-other)"></div>':'')+'</div></td>'+
       '<td>'+(v[0]>0?fmt(com/v[0]*100,0)+'%':'–')+'</td><td>'+(w.neg?chip('short').replace('ขาด',fmt(w.neg)):'–')+'</td></tr>'}).join('')+
     '<tr class="tot"><td class="t">รวม</td><td>'+fmt(tot[0],d)+'</td><td>'+fmt(tot[1],d)+'</td><td>'+fmt(tot[2],d)+'</td><td>'+fmt(tot[3],d)+'</td><td></td><td>'+(tot[0]?fmt((tot[1]+tot[2])/tot[0]*100,0)+'%':'–')+'</td><td>'+fmt(neg)+'</td></tr></tbody></table></div></div>';
-  app.innerHTML=h;bindSeg('whu',v=>{S.wh.u=v;render()});
+  app.innerHTML=(isEp(m)?epNote(m):'')+h;bindSeg('whu',v=>{S.wh.u=v;render()});
 }
 
 /* ================= boot ================= */
@@ -678,7 +681,7 @@ async function openMonth(k,keepDay){
   S.mk=k;document.getElementById('month').value=k;
   const r=document.getElementById('day');r.max=M.nd-1;
   S.day=keepDay!=null?Math.min(keepDay,M.nd-1):M.nd-1;r.value=S.day;
-  if(M.monitor){if(!S.mon.g||(S.mon.g!=='__all'&&!M.monitor.groups.some(g=>g[0]===S.mon.g)))S.mon.g=M.monitor.groups[0][0];if(!S.mon._T){S.mon.T=M.monitor.target||15}}
+  if(M.monitor){if(!S.mon.g||(S.mon.g!=='__all'&&!M.monitor.groups.some(g=>g[0]===S.mon.g)))S.mon.g=M.monitor.groups[0][0];if(!S.mon._T){S.mon.T=M.monitor.target||15}S.mon.basis=M.monitor.has_results?(S.mon._b||M.monitor.basis||'fg'):'fg'}
   if(S.ov.g>=M.groups.length)S.ov.g=-1;if(S.ov.t&&!M.targets.includes(S.ov.t))S.ov.t='';
   render()}
 
